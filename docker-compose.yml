@@ -1,0 +1,33 @@
+version: "3.9"
+
+services:
+
+  cloud-service:
+    build: ./cloud-service
+    container_name: cloud-service
+    ports:
+      - "8002:8002"
+
+  edge-service:
+    build: ./edge-service
+    container_name: edge-service
+    ports:
+      - "8001:8001"
+    depends_on:
+      - cloud-service
+
+  device-service:
+    build: ./device-service
+    container_name: device-service
+    ports:
+      - "8000:8000"
+    depends_on:
+      - edge-service
+  decision-engine:
+    build: ./decision-engine
+    container_name: decision-engine
+    ports:
+    - "8003:8003"
+    depends_on:
+    - edge-service
+    - cloud-service

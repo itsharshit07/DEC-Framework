@@ -1,0 +1,112 @@
+from fastapi import FastAPI
+import requests
+import random
+
+app = FastAPI()
+
+# --------------------------
+# System Parameters
+# --------------------------
+
+F_DEVICE = 5e6
+F_EDGE = 3e7
+F_CLOUD = 3e7  
+
+R_DEVICE_EDGE = 5e6
+R_EDGE_CLOUD = 1e7
+
+E_DEVICE = 3.0
+E_EDGE = 1.5
+E_CLOUD = 0.8
+
+ALPHA = 0.7   # latency weight
+BETA = 0.3    # energy weight
+
+def simulate_load():
+    return random.uniform(0.1, 0.7)  # simulate runtime variability
+
+
+@app.post("/decide")
+def decide(task: dict):
+
+    D = task["data_size"] * 8 * 1024
+    C = task["cpu_cycles"]
+    deadline = task.get("deadline", 5.0)
+
+    # Simulate dynamic loads
+    rho_device = simulate_load()
+    rho_edge = simulate_load()
+    rho_cloud = simulate_load()
+
+    # -------- Device --------
+    T_device = (D * C) / (F_DEVICE * (1 - rho_device))
+    E_device = E_DEVICE * ((D * C) / F_DEVICE)
+
+    # -------- Edge --------
+    T_edge = (
+        (D / R_DEVICE_EDGE) +
+        ((D * C) / (F_EDGE * (1 - rho_edge)))
+    )
+    E_edge = E_EDGE * ((D * C) / F_EDGE)
+
+    # -------- Cloud --------
+    T_cloud = (
+        (D / R_DEVICE_EDGE) +
+        (D / R_EDGE_CLOUD) +
+        ((D * C) / (F_CLOUD * (1 - rho_cloud)))
+    )
+    E_cloud = E_CLOUD * ((D * C) / F_CLOUD)
+
+    results = {
+        "device": {"T": T_device, "E": E_device},
+        "edge": {"T": T_edge, "E": E_edge},
+        "cloud": {"T": T_cloud, "E": E_cloud}
+    }
+
+    # Remove nodes violating deadline
+    valid_nodes = {
+        k: v for k, v in results.items()
+        if v["T"] <= deadline
+    }
+
+    if not valid_nodes:
+        return {
+            "status": "No node meets deadline",
+            "details": results
+        }
+
+    # Compute objective
+    scores = {
+        k: ALPHA * v["T"] + BETA * v["E"]
+        for k, v in valid_nodes.items()
+    }
+
+    best_node = min(scores, key=scores.get)
+
+    if best_node == "device":
+        return {
+            "decision": "device",
+            "metrics": results
+        }
+
+    elif best_node == "edge":
+        response = requests.post(
+            "http://edge-service:8001/process-task",
+            json=task
+        )
+        return {
+            "decision": "edge",
+            "metrics": results,
+            "result": response.json()
+        }
+
+    else:
+        response = requests.post(
+            "http://cloud-service:8002/final-process",
+            json=task
+        )
+        return {
+            "decision": "cloud",
+            "metrics": results,
+            "result": response.json()
+        }
