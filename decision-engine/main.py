@@ -4,10 +4,6 @@ import random
 
 app = FastAPI()
 
-# --------------------------
-# System Parameters
-# --------------------------
-
 F_DEVICE = 5e6
 F_EDGE = 3e7
 F_CLOUD = 3e7  
@@ -23,13 +19,12 @@ ALPHA = 0.7   # latency weight
 BETA = 0.3    # energy weight
 
 def simulate_load():
-    return random.uniform(0.1, 0.7)  # simulate runtime variability
-
+    return random.uniform(0.1, 0.7)
 
 @app.post("/decide")
 def decide(task: dict):
 
-    D = task["data_size"] * 8 * 1024
+    D = task["data_size"] * 8 * 1024  # KB → bits
     C = task["cpu_cycles"]
     deadline = task.get("deadline", 5.0)
 
@@ -57,36 +52,44 @@ def decide(task: dict):
     )
     E_cloud = E_CLOUD * ((D * C) / F_CLOUD)
 
+    # Store results
     results = {
         "device": {"T": T_device, "E": E_device},
         "edge": {"T": T_edge, "E": E_edge},
         "cloud": {"T": T_cloud, "E": E_cloud}
     }
 
-    # Remove nodes violating deadline
+    print("📊 Metrics:", results)
+
     valid_nodes = {
         k: v for k, v in results.items()
         if v["T"] <= deadline
     }
 
-    if not valid_nodes:
-        return {
-            "status": "No node meets deadline",
-            "details": results
-        }
+    fallback_used = False
 
-    # Compute objective
+    # If no node meets deadline → fallback
+    if not valid_nodes:
+        print("⚠️ No node meets deadline → using fallback")
+        valid_nodes = results
+        fallback_used = True
+
     scores = {
         k: ALPHA * v["T"] + BETA * v["E"]
         for k, v in valid_nodes.items()
     }
 
+    print("📈 Scores:", scores)
+
     best_node = min(scores, key=scores.get)
+
+    print("✅ Selected Node:", best_node)
 
     if best_node == "device":
         return {
             "decision": "device",
-            "metrics": results
+            "metrics": results,
+            "fallback_used": fallback_used
         }
 
     elif best_node == "edge":
@@ -97,6 +100,7 @@ def decide(task: dict):
         return {
             "decision": "edge",
             "metrics": results,
+            "fallback_used": fallback_used,
             "result": response.json()
         }
 
@@ -108,5 +112,6 @@ def decide(task: dict):
         return {
             "decision": "cloud",
             "metrics": results,
+            "fallback_used": fallback_used,
             "result": response.json()
         }
