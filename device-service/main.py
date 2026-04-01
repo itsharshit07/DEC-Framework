@@ -45,7 +45,7 @@ def run_batch(n: int = Query(10)):
         D = data_size * 8 * 1024
         base = (D * cpu_cycles) / 1e7
 
-        deadline = round(random.uniform(2.0 * base, 3.0 * base), 2)
+        deadline = round(random.uniform(0.5 * base, 1.2 * base), 2)
 
         task_data = {
             "task_id": i + 1,
