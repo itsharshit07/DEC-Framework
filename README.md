@@ -1,4 +1,4 @@
-# Device-Edge-Cloud Task Offloading System
+# Device-Edge-Cloud Intelligent Task Offloading System
 
 Adaptive task offloading framework using:
 - Docker microservices
