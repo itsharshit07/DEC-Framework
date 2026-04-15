@@ -4,7 +4,7 @@ Adaptive task offloading framework using:
 - Docker microservices
 - FastAPI
 - Multi-objective decision engine
-- Dynamic load simulation
+- Dynamic load, energy simulation
 
 Components:
 - Device Service (task generator)
